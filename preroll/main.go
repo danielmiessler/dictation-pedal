@@ -314,7 +314,7 @@ func step(reading bool, now time.Time) {
 			readingSince = now
 		}
 		if state == idle { // The app started some other way: pass the mic from now
-			if why := begin("app $1"); why != "" {
+			if why := begin("app started without a press"); why != "" {
 				return
 			}
 		}
@@ -323,7 +323,7 @@ func step(reading bool, now time.Time) {
 			playing = true
 			if !everRead {
 				everRead = true
-				logf("app $1 %s after arm, playing from the press (%s behind)", ms(now.Sub(armedAt)), ms(backlog()))
+				logf("app reading %s after arm, playing from the press (%s behind)", ms(now.Sub(armedAt)), ms(backlog()))
 			}
 		}
 		return
@@ -338,9 +338,9 @@ func step(reading bool, now time.Time) {
 	}
 	switch {
 	case state == running && everRead && now.Sub(offSince) >= stoppedFor:
-		end("app $1")
+		end("app stopped reading")
 	case state == running && !everRead && now.Sub(armedAt) >= armTimeout:
-		end("app $1")
+		end("app never started reading")
 	}
 }
 
