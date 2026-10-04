@@ -1,8 +1,8 @@
 {
-  "UUID": "com.lifeos.typelesspedal",
-  "Name": "Typeless Pedal",
+  "UUID": "com.lifeos.dictationpedal",
+  "Name": "Dictation Pedal",
   "Author": "LifeOS",
-  "Description": "Tap to toggle Typeless dictation, or hold to dictate and release to stop.",
+  "Description": "Tap to toggle dictation, or hold to dictate and release to stop.",
   "Version": "1.0.0.0",
   "SDKVersion": 2,
   "CodePath": "bin/plugin",
@@ -13,10 +13,10 @@
   "OS": [{ "Platform": "mac", "MinimumVersion": "12" }],
   "Software": { "MinimumVersion": "6.4" },
   "Actions": [{
-    "UUID": "com.lifeos.typelesspedal.dictate",
+    "UUID": "com.lifeos.dictationpedal.dictate",
     "Name": "Dictate (tap or hold)",
     "Icon": "icons/action",
-    "Tooltip": "Tap to toggle Typeless dictation; hold to dictate until release.",
+    "Tooltip": "Tap to toggle dictation; hold to dictate until release.",
     "Controllers": ["Keypad"],
     "States": [{ "Image": "icons/key", "Title": "Dictate" }]
   }]

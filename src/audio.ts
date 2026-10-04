@@ -1,5 +1,5 @@
-// Read-only question to CoreAudio: is Typeless's microphone input running right now?
-// Used only to time how long Typeless takes to open the mic after a start tap.
+// Read-only question to CoreAudio: is the app's microphone input running right now?
+// Used only to time how long the app takes to open the mic after a start tap.
 // Nothing here changes audio state.
 import { dlopen, FFIType, ptr } from "bun:ffi";
 
@@ -41,7 +41,7 @@ function audioProcesses(): { object: number; path: string }[] {
   });
 }
 
-// Typeless and Wispr Flow record from helper processes inside their app bundles; their
+// The app and Wispr Flow record from helper processes inside their app bundles; their
 // input runs only while dictating. appPath is a fragment of the bundle path.
 export function appRecording(appPath: string): boolean {
   return audioProcesses().some((p) => p.path.includes(appPath) && readU32s(p.object, "piri")[0] === 1);

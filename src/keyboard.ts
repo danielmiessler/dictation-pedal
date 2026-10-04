@@ -1,16 +1,16 @@
-// Keyboard entry point, run by the Hammerspoon adapter (keyboard/typeless_keys.lua),
+// Keyboard entry point, run by the Hammerspoon adapter (keyboard/dictation_keys.lua),
 // which swallows the physical Right Ctrl+J and sends one line per event over a
 // Unix socket:
 //   down [keyEventTimestamp]
 //   up <heldMs>
-// It stays running because timing matters: the start tap must reach Typeless before
+// It stays running because timing matters: the start tap must reach the app before
 // J starts auto-repeating (~225ms), and spawning a fresh process per press lost that
 // race about half the time.
 import { chmodSync, rmSync } from "node:fs";
 import { press, release, log } from "./dictate.ts";
 import { releaseKeyboardShortcut, uptimeNs } from "./keystroke.ts";
 
-export const SOCKET = `${process.env.HOME}/Library/Application Support/TypelessPedal/keyboard.sock`;
+export const SOCKET = `${process.env.HOME}/Library/Application Support/DictationPedal/keyboard.sock`;
 
 // "down" may carry the key event's timestamp, in mach ticks on Apple silicon (24 MHz)
 // or nanoseconds elsewhere; take whichever reading lands in the last few seconds.
@@ -42,7 +42,7 @@ Bun.listen({
       while ((i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i);
         buf = buf.slice(i + 1);
-        // Not awaited: a release waiting on Typeless's paste must not delay the next press.
+        // Not awaited: a release waiting on the app's paste must not delay the next press.
         handle(line).catch((e) => log(`keyboard error: ${e}`));
       }
       buffers.set(sock, buf);

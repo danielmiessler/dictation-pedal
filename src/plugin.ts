@@ -1,4 +1,4 @@
-// Stream Deck plugin: one pedal, two Typeless dictation modes (see dictate.ts).
+// Stream Deck plugin: one pedal, two dictation modes (see dictate.ts).
 import { log, press, release } from "./dictate.ts";
 
 // Stream Deck launches the plugin with: -port P -pluginUUID U -registerEvent E -info JSON

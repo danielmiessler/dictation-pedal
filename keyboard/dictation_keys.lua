@@ -1,13 +1,13 @@
--- Right Ctrl+J on the keyboard behaves like the pedal: tap toggles Typeless
+-- Right Ctrl+J on the keyboard behaves like the pedal: tap toggles
 -- dictation, hold dictates until you let go (then presses Enter once pasted).
--- Typeless refuses a held shortcut ("Don't hold. Press key once"), so this
+-- The dictation app has no hold-to-talk on a posted shortcut, so this
 -- swallows the physical J and hands press/release to src/keyboard.ts, which
 -- posts the same synthetic taps the pedal does. That script stays running and
 -- reads events from stdin, because the start tap has to land within ~225ms of
 -- the press. Posted events carry SYNTHETIC_MARK and pass through untouched.
--- Install: symlink into ~/.hammerspoon and add require("typeless_keys") to init.lua.
+-- Install: symlink into ~/.hammerspoon and add require("dictation_keys") to init.lua.
 local BUN = "/opt/homebrew/bin/bun"
-local SCRIPT = os.getenv("HOME") .. "/Projects/typeless-pedal/src/keyboard.ts"
+local SCRIPT = os.getenv("HOME") .. "/Projects/dictation-pedal/src/keyboard.ts"
 local KEY_J = 38
 local FLAG_CTRL, FLAG_RIGHT_CTRL = 0x40000, 0x2000
 local FLAG_OTHERS = 0x20000 | 0x80000 | 0x100000 -- shift, option, command
@@ -17,30 +17,30 @@ local props = hs.eventtap.event.properties
 local types = hs.eventtap.event.types
 local pressedAt = nil
 
-local SOCKET = os.getenv("HOME") .. "/Library/Application Support/TypelessPedal/keyboard.sock"
+local SOCKET = os.getenv("HOME") .. "/Library/Application Support/DictationPedal/keyboard.sock"
 
 local function startListener()
-    if TypelessKeysTask and TypelessKeysTask:isRunning() then return end
-    TypelessKeysTask = hs.task.new(BUN, function(code)
-        print("typeless_keys: listener exited " .. tostring(code))
-        TypelessKeysConn = nil
+    if DictationKeysTask and DictationKeysTask:isRunning() then return end
+    DictationKeysTask = hs.task.new(BUN, function(code)
+        print("dictation_keys: listener exited " .. tostring(code))
+        DictationKeysConn = nil
     end, { SCRIPT })
-    TypelessKeysTask:start()
+    DictationKeysTask:start()
 end
 
 -- One persistent connection; reconnect if the listener restarted.
 local function send(line)
     startListener()
-    if not (TypelessKeysConn and TypelessKeysConn:connected()) then
-        TypelessKeysConn = hs.socket.new()
-        TypelessKeysConn:connect(SOCKET)
+    if not (DictationKeysConn and DictationKeysConn:connected()) then
+        DictationKeysConn = hs.socket.new()
+        DictationKeysConn:connect(SOCKET)
     end
-    TypelessKeysConn:write(line .. "\n")
+    DictationKeysConn:write(line .. "\n")
 end
 
 -- One tap of the shortcut from other Hammerspoon code (the new-session pedal
 -- in init.lua starts dictation this way). A tap toggles and never sends Enter.
-function TypelessToggle()
+function DictationToggle()
     send("down")
     send("up 0")
 end
@@ -50,15 +50,15 @@ local function isShortcut(e)
     return (f & FLAG_CTRL) ~= 0 and (f & FLAG_RIGHT_CTRL) ~= 0 and (f & FLAG_OTHERS) == 0
 end
 
-if TypelessKeys then TypelessKeys:stop() end
-if TypelessKeysTask then TypelessKeysTask:terminate(); TypelessKeysTask = nil end
+if DictationKeys then DictationKeys:stop() end
+if DictationKeysTask then DictationKeysTask:terminate(); DictationKeysTask = nil end
 startListener()
 hs.timer.doAfter(1, function() -- connect ahead of the first press
-    TypelessKeysConn = hs.socket.new()
-    TypelessKeysConn:connect(SOCKET)
+    DictationKeysConn = hs.socket.new()
+    DictationKeysConn:connect(SOCKET)
 end)
 
-TypelessKeys =hs.eventtap.new({ types.keyDown, types.keyUp }, function(e)
+DictationKeys =hs.eventtap.new({ types.keyDown, types.keyUp }, function(e)
     if e:getKeyCode() ~= KEY_J then return false end
     if e:getProperty(props.eventSourceUserData) == SYNTHETIC_MARK then return false end
     if e:getType() == types.keyDown then
@@ -77,12 +77,12 @@ TypelessKeys =hs.eventtap.new({ types.keyDown, types.keyUp }, function(e)
     send("up " .. heldMs)
     return true
 end)
-TypelessKeys:start()
+DictationKeys:start()
 
 -- macOS disables a tap that stalls; same watchdog pattern as SpaceWatcher.
-TypelessKeysWatchdog = hs.timer.doEvery(60, function()
-    if not TypelessKeys:isEnabled() then TypelessKeys:start() end
+DictationKeysWatchdog = hs.timer.doEvery(60, function()
+    if not DictationKeys:isEnabled() then DictationKeys:start() end
     startListener()
 end)
 
-return TypelessKeys
+return DictationKeys

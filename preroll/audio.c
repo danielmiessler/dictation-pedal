@@ -1,5 +1,5 @@
-// Real-time half of TypelessPreroll: capture the mic into a ring buffer, play the ring
-// to the loopback device, and answer read-only questions about Typeless's input.
+// Real-time half of DictationPreroll: capture the mic into a ring buffer, play the ring
+// to the loopback device, and answer read-only questions about the app's input.
 // The audio callbacks run on CoreAudio's real-time threads, so they live here in C:
 // no allocation, no locks, only atomics.
 #include "audio.h"
@@ -75,7 +75,7 @@ static OSStatus onOutput(void *ref, AudioUnitRenderActionFlags *flags, const Aud
   uint64_t r = atomic_load(&readPos), w = atomic_load(&writePos);
   if (w - r > ringLen) r = w - ringLen;  // fell a whole ring behind: skip ahead
   int flow = atomic_load(&flowing);
-  // Typeless hears the dictation behind real time. Skipping silent stretches while
+  // The app hears the dictation behind real time. Skipping silent stretches while
   // behind lets it catch up during pauses, so the stop after release waits less.
   // Only runs of two silent blocks are cut, and never the last 50 ms of backlog.
   uint64_t block = (uint64_t)(rate / 100), keep = (uint64_t)(rate / 20);
@@ -249,7 +249,7 @@ void setReader(const char *fragment) {
   atomic_store(&listDirty, 1);
 }
 
-static int isTypeless(AudioObjectID o) {
+static int isReader(AudioObjectID o) {
   AudioObjectPropertyAddress a = addr(kAudioProcessPropertyPID, kAudioObjectPropertyScopeGlobal);
   pid_t pid = 0;
   UInt32 sz = sizeof pid;
@@ -259,23 +259,23 @@ static int isTypeless(AudioObjectID o) {
   return strstr(path, readerPath) != NULL;
 }
 
-static AudioObjectID watched[128], typeless[16];
-static int nWatched, nTypeless;
+static AudioObjectID watched[128], readers[16];
+static int nWatched, nReaders;
 
-// Returns 1 if any Typeless process has input running. The list of Typeless's
+// Returns 1 if any app process has input running. The list of the app's
 // process objects is rebuilt only when CoreAudio's process list changes, so this
 // is cheap enough to poll every few milliseconds.
-int typelessReading(void) {
+int appReading(void) {
   AudioObjectPropertyAddress ra = addr(kAudioProcessPropertyIsRunningInput, kAudioObjectPropertyScopeGlobal);
   if (atomic_exchange(&listDirty, 0)) {
     AudioObjectPropertyAddress la = addr(kAudioHardwarePropertyProcessObjectList, kAudioObjectPropertyScopeGlobal);
     AudioObjectID objs[512];
     UInt32 sz = sizeof objs;
-    nTypeless = 0;
+    nReaders = 0;
     if (!AudioObjectGetPropertyData(kAudioObjectSystemObject, &la, 0, NULL, &sz, objs)) {
-      for (UInt32 i = 0; i < sz / sizeof(AudioObjectID) && nTypeless < 16; i++) {
-        if (!isTypeless(objs[i])) continue;
-        typeless[nTypeless++] = objs[i];
+      for (UInt32 i = 0; i < sz / sizeof(AudioObjectID) && nReaders < 16; i++) {
+        if (!isReader(objs[i])) continue;
+        readers[nReaders++] = objs[i];
         int known = 0;
         for (int j = 0; j < nWatched; j++) if (watched[j] == objs[i]) known = 1;
         if (!known && nWatched < 128) {
@@ -285,9 +285,9 @@ int typelessReading(void) {
       }
     }
   }
-  for (int i = 0; i < nTypeless; i++) {
+  for (int i = 0; i < nReaders; i++) {
     UInt32 on = 0, osz = sizeof on;
-    if (!AudioObjectGetPropertyData(typeless[i], &ra, 0, NULL, &osz, &on) && on) return 1;
+    if (!AudioObjectGetPropertyData(readers[i], &ra, 0, NULL, &osz, &on) && on) return 1;
   }
   return 0;
 }
@@ -302,7 +302,7 @@ void watchSystem(void) {
   AudioObjectAddPropertyListener(kAudioObjectSystemObject, &la, onProcessList, NULL);
 }
 
-// Wraps the loopback in a public aggregate device. Typeless hides inputs that Chrome
+// Wraps the loopback in a public aggregate device. The app hides inputs that Chrome
 // labels "(Virtual)", which BlackHole is; an aggregate of it is not. Returns the
 // device, creating it once; 0 on failure.
 unsigned int ensureAggregate(const char *uid, const char *name, const char *subUID) {

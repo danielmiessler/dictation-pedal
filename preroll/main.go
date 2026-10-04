@@ -1,12 +1,12 @@
-// TypelessPreroll records the mic from the instant of a press and plays it to Typeless
-// through a loopback device (BlackHole), so Typeless's own delay before it opens its
-// input costs no speech. Typeless's microphone is set to the loopback; this helper
+// DictationPreroll records the mic from the instant of a press and plays it to the dictation app
+// (Wispr Flow, or Typeless) through a loopback device (BlackHole), so the app's own delay before it opens its
+// input costs no speech. The app's microphone is set to the loopback; this helper
 // holds the real mic only around a dictation.
 //
-// The press sends "arm": capture starts at once into a ring buffer. When Typeless's
-// input starts, playback begins at the ring's first sample, so Typeless hears the
+// The press sends "arm": capture starts at once into a ring buffer. When the app's
+// input starts, playback begins at the ring's first sample, so the app hears the
 // dictation from the press, a fixed delay behind. Before the stop tap, "drain" waits
-// until everything through the release has been played. Typeless started any other
+// until everything through the release has been played. The app started any other
 // way gets the live mic. Commands arrive one per line on a Unix socket.
 package main
 
@@ -33,23 +33,23 @@ import (
 
 var (
 	home        = os.Getenv("HOME")
-	sockPath    = filepath.Join(home, "Library/Application Support/TypelessPedal/preroll.sock")
-	logPath     = filepath.Join(home, "Library/Logs/TypelessPedal.log")
+	sockPath    = filepath.Join(home, "Library/Application Support/DictationPedal/preroll.sock")
+	logPath     = filepath.Join(home, "Library/Logs/DictationPedal.log")
 	settings    = filepath.Join(home, "Library/Application Support/Typeless/app-settings.json")
 	wisprConfig = filepath.Join(home, "Library/Application Support/Wispr Flow/config.json")
-	engineFile  = filepath.Join(home, "Library/Application Support/TypelessPedal/engine")
+	engineFile  = filepath.Join(home, "Library/Application Support/DictationPedal/engine")
 	loopbackUID = flag.String("loopback", "BlackHole2ch_UID", "loopback device UID the helper plays to")
 )
 
-// Typeless records from this aggregate of the loopback. Typeless hides any input
-// Chrome labels "(Virtual)", which BlackHole is; the aggregate is not.
+// The dictation app records from this aggregate of the loopback. Both engines are
+// Electron apps and hide any input Chrome labels "(Virtual)", which BlackHole is; the aggregate is not.
 const (
-	inputUID  = "com.lifeos.typelesspreroll.input"
-	inputName = "Typeless Preroll"
+	inputUID  = "com.lifeos.dictationpreroll.input"
+	inputName = "Dictation Preroll"
 )
 
-// typelessInput returns the aggregate Typeless records from, creating it if needed.
-func typelessInput() C.uint {
+// bridgeInput returns the aggregate the app records from, creating it if needed.
+func bridgeInput() C.uint {
 	cuid, cname, csub := C.CString(inputUID), C.CString(inputName), C.CString(*loopbackUID)
 	defer C.free(unsafe.Pointer(cuid))
 	defer C.free(unsafe.Pointer(cname))
@@ -59,20 +59,20 @@ func typelessInput() C.uint {
 
 const (
 	idle    = iota
-	running // capturing; the ring plays to Typeless whenever it is steadily reading
+	running // capturing; the ring plays to the app whenever it is steadily reading
 )
 
 const (
 	// Extra audio played after the release before the stop tap, so the last word
-	// clears the loopback and Typeless's own buffering.
+	// clears the loopback and the app's own buffering.
 	drainMargin = 100 * time.Millisecond
-	// Before it really records, Typeless opens and closes its input about a dozen
+	// Before it really records, the app opens and closes its input about a dozen
 	// times, ~20 ms each. Playback waits for a read this long so those flickers
 	// don't swallow the start of the dictation.
 	steadyRead = 120 * time.Millisecond
-	// Typeless must stay off its input this long before the dictation counts as over.
+	// The app must stay off its input this long before the dictation counts as over.
 	stoppedFor = 1500 * time.Millisecond
-	// An arm Typeless never reads is abandoned after this.
+	// An arm the app never reads is abandoned after this.
 	armTimeout = 6 * time.Second
 )
 
@@ -80,10 +80,10 @@ var (
 	mu           sync.Mutex
 	state        = idle
 	armedAt      time.Time
-	readingSince time.Time // zero while Typeless is not reading
-	offSince     time.Time // zero while Typeless is reading
-	playing      bool      // the ring is playing to Typeless
-	everRead     bool      // Typeless read steadily at some point since the arm
+	readingSince time.Time // zero while the app is not reading
+	offSince     time.Time // zero while the app is reading
+	playing      bool      // the ring is playing to the app
+	everRead     bool      // The app read steadily at some point since the arm
 	changed      = make(chan struct{}, 1)
 )
 
@@ -115,14 +115,14 @@ func name(dev C.uint, uid bool) string {
 	return C.GoString(p)
 }
 
-// The dictation app the bridge plays to: "typeless" unless engineFile says "wispr".
+// The dictation app the bridge plays to: "wispr" unless engineFile says "typeless".
 // The pedal code reads the same file (src/engine.ts).
 func engine() string {
 	raw, _ := os.ReadFile(engineFile)
-	if strings.TrimSpace(string(raw)) == "wispr" {
-		return "wispr"
+	if strings.TrimSpace(string(raw)) == "typeless" {
+		return "typeless"
 	}
-	return "typeless"
+	return "wispr"
 }
 
 var readerSet string
@@ -172,7 +172,7 @@ func wisprUsesLoopback() bool {
 }
 
 // The engine must be recording from the preroll input, or playing to it helps nothing.
-func typelessUsesLoopback() bool {
+func appUsesLoopback() bool {
 	if engine() == "wispr" {
 		return wisprUsesLoopback()
 	}
@@ -195,11 +195,11 @@ func ready() string {
 	if loop == 0 {
 		return "no-loopback"
 	}
-	agg := typelessInput()
+	agg := bridgeInput()
 	if agg == 0 {
 		return "no-aggregate"
 	}
-	if !typelessUsesLoopback() {
+	if !appUsesLoopback() {
 		return "not-selected"
 	}
 	mic := C.defaultInput()
@@ -257,7 +257,7 @@ func arm() string {
 	defer mu.Unlock()
 	if state != idle {
 		if playing {
-			return "ok already" // Typeless is reading: this dictation is live
+			return "ok already" // The app is reading: this dictation is live
 		}
 		// Capture is still winding down from the last dictation: start this one here.
 		C.skipToNow()
@@ -271,7 +271,7 @@ func arm() string {
 }
 
 // drain returns once everything captured up to now, plus a margin, has been played
-// to Typeless. "read=0" means Typeless never read this dictation.
+// to the app. "read=0" means the app never read this dictation.
 func drain() string {
 	mu.Lock()
 	if state == idle {
@@ -306,15 +306,15 @@ func b2i(b bool) int {
 	return 0
 }
 
-// step applies what Typeless's input is doing right now. Caller holds mu.
+// step applies what the app's input is doing right now. Caller holds mu.
 func step(reading bool, now time.Time) {
 	if reading {
 		offSince = time.Time{}
 		if readingSince.IsZero() {
 			readingSince = now
 		}
-		if state == idle { // Typeless started some other way: pass the mic from now
-			if why := begin("typeless started without a press"); why != "" {
+		if state == idle { // The app started some other way: pass the mic from now
+			if why := begin("app $1"); why != "" {
 				return
 			}
 		}
@@ -323,7 +323,7 @@ func step(reading bool, now time.Time) {
 			playing = true
 			if !everRead {
 				everRead = true
-				logf("typeless reading %s after arm, playing from the press (%s behind)", ms(now.Sub(armedAt)), ms(backlog()))
+				logf("app $1 %s after arm, playing from the press (%s behind)", ms(now.Sub(armedAt)), ms(backlog()))
 			}
 		}
 		return
@@ -332,15 +332,15 @@ func step(reading bool, now time.Time) {
 	if offSince.IsZero() {
 		offSince = now
 	}
-	if playing { // a flicker or the end: hold the ring until Typeless reads again
+	if playing { // a flicker or the end: hold the ring until the app reads again
 		C.setFlowing(0)
 		playing = false
 	}
 	switch {
 	case state == running && everRead && now.Sub(offSince) >= stoppedFor:
-		end("typeless stopped reading")
+		end("app $1")
 	case state == running && !everRead && now.Sub(armedAt) >= armTimeout:
-		end("typeless never started reading")
+		end("app $1")
 	}
 }
 
@@ -357,7 +357,7 @@ func watch() {
 			st := state
 			mu.Unlock()
 			// Fast while a dictation runs; slow while idle, where notifications carry
-			// a Typeless start and polling only backs them up.
+			// an app start and polling only backs them up.
 			if n++; st == idle && n%40 != 0 {
 				continue
 			}
@@ -366,7 +366,7 @@ func watch() {
 		if n%40 == 0 {
 			refreshReader()
 		}
-		reading := C.typelessReading() == 1
+		reading := C.appReading() == 1
 		step(reading, time.Now())
 		mu.Unlock()
 	}
@@ -383,8 +383,8 @@ func status() string {
 		"playing":        playing,
 		"loopback":       loop != 0,
 		"loopbackName":   name(loop, false),
-		"typelessOnLoop": loop != 0 && typelessUsesLoopback(),
-		"input":          name(typelessInput(), false),
+		"appOnLoop": loop != 0 && appUsesLoopback(),
+		"input":          name(bridgeInput(), false),
 		"mic":            name(C.defaultInput(), false),
 	})
 	return string(out)
@@ -419,10 +419,10 @@ func main() {
 		os.Exit(1)
 	}
 	os.Chmod(sockPath, 0o600)
-	if typelessInput() == 0 {
+	if bridgeInput() == 0 {
 		logf("started; no %s yet (is BlackHole installed?)", *loopbackUID)
 	} else {
-		logf("started; Typeless should record from %q", inputName)
+		logf("started; the dictation app should record from %q", inputName)
 	}
 	mu.Lock()
 	if why := ready(); why != "" { // build the audio units now, not on the first press

@@ -1,4 +1,5 @@
-// Posts a physical-looking Right Control + J keystroke, the Typeless dictation toggle.
+// Posts a physical-looking Right Control + key keystroke: the dictation toggle for the
+// Typeless engine, and Return after a held dictation for either engine.
 // Stream Deck's built-in Hotkey action sends a plain Control flag with no Control
 // key event, and Typeless (which tells Left and Right Control apart) ignores it.
 // Posting the modifier key itself, with the right-side device flag, fixes that.
@@ -19,14 +20,14 @@ const HID_STATE = 1, HID_TAP = 0;
 // macOS virtual key codes. KEY_LETTER must match your Typeless Dictate shortcut.
 // It's F19 rather than J because Typeless swallows its shortcut below Hammerspoon;
 // with Typeless on Right Ctrl+F19, the physical Right Ctrl+J is free for the
-// keyboard adapter to catch (see keyboard/typeless_keys.lua).
+// keyboard adapter to catch (see keyboard/dictation_keys.lua).
 const KEY_RIGHT_CTRL = 62, KEY_LETTER = 80; // 80 = F19
 const FLAG_CTRL = 0x40000n, FLAG_RIGHT_CTRL_DEVICE = 0x2000n;
 const held = FLAG_CTRL | FLAG_RIGHT_CTRL_DEVICE;
 
 // Stamped on every event we post (kCGEventSourceUserData) so the keyboard adapter
 // can tell our synthetic Right Ctrl+J from a physical one and let it through.
-// Must match SYNTHETIC_MARK in keyboard/typeless-keys.lua.
+// Must match SYNTHETIC_MARK in keyboard/dictation_keys.lua.
 const EVENT_SOURCE_USER_DATA = 42, SYNTHETIC_MARK = 0x7479706cn; // "typl"
 
 const src = CG.symbols.CGEventSourceCreate(HID_STATE);

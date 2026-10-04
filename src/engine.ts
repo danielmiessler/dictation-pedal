@@ -1,11 +1,11 @@
 // Which dictation app the pedal and Right Ctrl+J drive. One word in ENGINE_FILE,
-// "typeless" (the default) or "wispr", read on every press so switching needs no
+// "wispr" (the default) or "typeless", read on every press so switching needs no
 // restart. The preroll helper reads the same file (preroll/main.go).
 //   bun src/engine.ts          prints the engine
 //   bun src/engine.ts wispr    switches to Wispr Flow
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-export const ENGINE_FILE = `${process.env.HOME}/Library/Application Support/TypelessPedal/engine`;
+export const ENGINE_FILE = `${process.env.HOME}/Library/Application Support/DictationPedal/engine`;
 
 export type Engine = {
   name: "typeless" | "wispr";
@@ -31,9 +31,9 @@ const ENGINES: Record<Engine["name"], Engine> = {
 
 export function engine(): Engine {
   try {
-    if (readFileSync(ENGINE_FILE, "utf8").trim() === "wispr") return ENGINES.wispr;
+    if (readFileSync(ENGINE_FILE, "utf8").trim() === "typeless") return ENGINES.typeless;
   } catch {}
-  return ENGINES.typeless;
+  return ENGINES.wispr;
 }
 
 if (import.meta.main) {

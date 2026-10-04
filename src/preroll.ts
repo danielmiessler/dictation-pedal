@@ -1,7 +1,7 @@
-// Client for TypelessPreroll (preroll/), the helper that records the mic from the press
-// and plays it to Typeless through a loopback device. Every call degrades to "no
+// Client for DictationPreroll (preroll/), the helper that records the mic from the press
+// and plays it to the app through a loopback device. Every call degrades to "no
 // answer" (null) when the helper is not running, and dictation carries on without it.
-const SOCKET = `${process.env.HOME}/Library/Application Support/TypelessPedal/preroll.sock`;
+const SOCKET = `${process.env.HOME}/Library/Application Support/DictationPedal/preroll.sock`;
 
 function ask(command: string, timeoutMs: number): Promise<string | null> {
   return new Promise((resolve) => {
@@ -34,13 +34,13 @@ function ask(command: string, timeoutMs: number): Promise<string | null> {
 // Starts capture now. The reply only says whether the bridge is in use.
 export const arm = () => ask("arm", 500);
 
-export type Drained = { waitedMs: number; typelessRead: boolean; reply: string };
+export type Drained = { waitedMs: number; appRead: boolean; reply: string };
 
-// Waits until everything said up to now has reached Typeless. Null: no bridge.
+// Waits until everything said up to now has reached the app. Null: no bridge.
 export async function drain(): Promise<Drained | null> {
   const reply = await ask("drain", 8000);
   const m = reply?.match(/^drained (\d+) read=([01])/);
-  return m ? { waitedMs: Number(m[1]), typelessRead: m[2] === "1", reply: reply! } : null;
+  return m ? { waitedMs: Number(m[1]), appRead: m[2] === "1", reply: reply! } : null;
 }
 
 export const status = () => ask("status", 500);

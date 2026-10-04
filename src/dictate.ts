@@ -4,11 +4,11 @@
 // Typeless rejects a held shortcut ("Don't hold. Press key once"), so the hold
 // is emulated here: the press sends one tap, and a release after HOLD_MS sends
 // another. Nothing is tracked: whether a press starts or stops a dictation is read
-// from CoreAudio (is Typeless's input running?), so nothing drifts if Typeless stops
+// from CoreAudio (is the app's input running?), so nothing drifts if the app stops
 // on its own. A press that stops a dictation does nothing on release.
 // The app is Typeless or Wispr Flow (src/engine.ts). Wispr is driven through its
 // start-hands-free and stop-hands-free deep links, which map onto the same two taps.
-// After a hold ends, we wait for Typeless to finish that dictation and press
+// After a hold ends, we wait for the app to finish that dictation and press
 // Return, so a held burst is sent as soon as it's pasted. Taps never send.
 import { appendFileSync } from "node:fs";
 import { Database } from "bun:sqlite";
@@ -29,7 +29,7 @@ const WISPR_DB = `${process.env.HOME}/Library/Application Support/Wispr Flow/flo
 const wisprTime = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace("Z", " +00:00");
 const WISPR_PASTED = new Set(["formatted", "raw_transcript"]);
 const WISPR_RUNNING = new Set(["processing"]);
-const LOG = `${process.env.HOME}/Library/Logs/TypelessPedal.log`;
+const LOG = `${process.env.HOME}/Library/Logs/DictationPedal.log`;
 
 export const log = (msg: string) => {
   try { appendFileSync(LOG, `${new Date().toISOString()} ${msg}\n`); } catch {}
@@ -85,7 +85,7 @@ async function signal(e: Engine, stop: boolean): Promise<bigint> {
 
 const ms = (ns: bigint) => (Number(ns) / 1e6).toFixed(1);
 
-// Typeless opens the mic well after the tap. Timing it on every start press keeps the
+// The app opens the mic well after the tap. Timing it on every start press keeps the
 // real delay visible: speech before "mic live" is not in the recording. A stop tap
 // finds the mic already running and logs nothing.
 async function watchMic(source: string, downAt: bigint, e: Engine) {
@@ -98,7 +98,7 @@ async function watchMic(source: string, downAt: bigint, e: Engine) {
   log(`${source} ${e.name} mic not live 3s after the tap`);
 }
 
-// With the preroll bridge, Typeless hears the dictation a little behind real time, so a
+// With the preroll bridge, the app hears the dictation a little behind real time, so a
 // stop tap first waits until everything said so far has been played to it.
 async function drainBeforeStop(source: string): Promise<Drained | null> {
   const d = await preroll.drain();
@@ -135,7 +135,7 @@ export async function release(source: string, heldMs: number) {
   const releasedAt = Date.now();
   const drained = await drainBeforeStop(source);
   // The app never started (its start tap was lost): a tap now would start one.
-  if (drained && !drained.typelessRead && !appRecording(e.appPath)) {
+  if (drained && !drained.appRead && !appRecording(e.appPath)) {
     log(`${source} up after ${heldMs}ms: ${e.label} never started, nothing to stop`);
     return;
   }
