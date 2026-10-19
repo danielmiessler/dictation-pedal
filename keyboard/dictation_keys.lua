@@ -7,7 +7,10 @@
 -- the press. Posted events carry SYNTHETIC_MARK and pass through untouched.
 -- Install: symlink into ~/.hammerspoon and add require("dictation_keys") to init.lua.
 local BUN = "/opt/homebrew/bin/bun"
-local SCRIPT = os.getenv("HOME") .. "/Projects/dictation-pedal/src/keyboard.ts"
+-- The listener lives in the same clone as this file, wherever that clone is.
+-- Resolve through the ~/.hammerspoon symlink so a moved clone needs no edit.
+local HERE = hs.fs.pathToAbsolute(debug.getinfo(1, "S").source:sub(2))
+local SCRIPT = HERE:match("^(.*)/keyboard/[^/]+$") .. "/src/keyboard.ts"
 local KEY_J = 38
 local FLAG_CTRL, FLAG_RIGHT_CTRL = 0x40000, 0x2000
 local FLAG_OTHERS = 0x20000 | 0x80000 | 0x100000 -- shift, option, command
