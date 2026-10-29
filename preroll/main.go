@@ -38,6 +38,7 @@ var (
 	settings    = filepath.Join(home, "Library/Application Support/Typeless/app-settings.json")
 	wisprConfig = filepath.Join(home, "Library/Application Support/Wispr Flow/config.json")
 	engineFile  = filepath.Join(home, "Library/Application Support/DictationPedal/engine")
+	micFile     = filepath.Join(home, "Library/Application Support/DictationPedal/mic")
 	loopbackUID = flag.String("loopback", "BlackHole2ch_UID", "loopback device UID the helper plays to")
 )
 
@@ -202,14 +203,36 @@ func ready() string {
 	if !appUsesLoopback() {
 		return "not-selected"
 	}
-	mic := C.defaultInput()
+	mic := pickMic()
 	if mic == 0 || mic == loop || mic == agg {
 		return "mic-is-loopback" // capturing what we play would loop forever
 	}
 	if rc := C.prepare(mic, loop); rc != 0 {
 		return fmt.Sprintf("setup-failed-%d", int(rc))
 	}
+	micName = name(mic, false)
 	return ""
+}
+
+// micName is the input the current capture reads, for the log.
+var micName string
+
+// pickMic returns the pinned mic when the mic file names one that is connected,
+// else the macOS default input. The file holds a Core Audio device UID, so a
+// change of default input (a webcam, an iPhone) never moves dictation off it.
+func pickMic() C.uint {
+	raw, err := os.ReadFile(micFile)
+	uid := strings.TrimSpace(string(raw))
+	if err != nil || uid == "" {
+		return C.defaultInput()
+	}
+	cuid := C.CString(uid)
+	defer C.free(unsafe.Pointer(cuid))
+	if dev := C.deviceForUID(cuid); dev != 0 {
+		return dev
+	}
+	logf("pinned mic %q not connected; using the default input", uid)
+	return C.defaultInput()
 }
 
 func ms(d time.Duration) string { return fmt.Sprintf("%.1fms", float64(d.Microseconds())/1000) }
@@ -235,7 +258,7 @@ func begin(why string) string {
 	go func() { // how soon real audio arrived
 		for i := 0; i < 100; i++ {
 			if first := C.firstAudioNs(); first != 0 {
-				logf("capturing %s after %s", ms(time.Duration(first-t0)), why)
+				logf("capturing %s after %s from %s", ms(time.Duration(first-t0)), why, micName)
 				return
 			}
 			time.Sleep(2 * time.Millisecond)
@@ -385,7 +408,7 @@ func status() string {
 		"loopbackName":   name(loop, false),
 		"appOnLoop": loop != 0 && appUsesLoopback(),
 		"input":          name(bridgeInput(), false),
-		"mic":            name(C.defaultInput(), false),
+		"mic":            name(pickMic(), false),
 	})
 	return string(out)
 }

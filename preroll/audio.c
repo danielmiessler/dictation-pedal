@@ -35,6 +35,7 @@ static AudioObjectPropertyAddress addr(AudioObjectPropertySelector s, AudioObjec
 // and never above -35 dBFS, where speech lives.
 static _Atomic float noiseFloor = -60.0f;
 #define DIGITAL_SILENCE_DB -100.0f
+#define PAUSE_BLOCKS 25  // 250 ms of 10 ms blocks: shorter silences are part of speech
 static _Atomic uint64_t skipped;
 
 static float blockDb(uint64_t from, uint64_t len) {
@@ -77,10 +78,16 @@ static OSStatus onOutput(void *ref, AudioUnitRenderActionFlags *flags, const Aud
   int flow = atomic_load(&flowing);
   // The app hears the dictation behind real time. Skipping silent stretches while
   // behind lets it catch up during pauses, so the stop after release waits less.
-  // Only runs of two silent blocks are cut, and never the last 50 ms of backlog.
+  // A block is cut only when it starts a run of PAUSE_BLOCKS silent blocks, so only
+  // real pauses shrink: the short gaps between and inside words (stop consonants,
+  // soft fricatives under floor + 12 dB) are speech the transcriber needs. Cutting
+  // two-block gaps cost about 0.4 s of in-speech audio per dictation (2026-10-29).
+  // Never the last 50 ms of backlog.
   uint64_t block = (uint64_t)(rate / 100), keep = (uint64_t)(rate / 20);
-  for (int n = 0; flow && block && n < 8 && w - r > keep + 2 * block; n++) {
-    if (!silentBlock(r, block) || !silentBlock(r + block, block)) break;
+  for (int n = 0; flow && block && n < 8 && w - r > keep + PAUSE_BLOCKS * block; n++) {
+    int pause = 1;
+    for (int k = PAUSE_BLOCKS - 1; k >= 0 && pause; k--) pause = silentBlock(r + k * block, block);
+    if (!pause) break;
     r += block;
     atomic_fetch_add(&skipped, block);
   }
