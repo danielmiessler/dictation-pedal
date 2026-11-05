@@ -272,7 +272,7 @@ func begin(why string) string {
 func end(why string) {
 	C.stopUnits()
 	state, playing = idle, false
-	logf("stopped: %s (skipped %.0fms of silence, room floor %.1f dBFS)", why, float64(C.skippedMs()), float64(C.floorDb()))
+	logf("stopped: %s (skipped %.0fms of silence, caught up %.0fms by speed, room floor %.1f dBFS)", why, float64(C.skippedMs()), float64(C.spedMs()), float64(C.floorDb()))
 }
 
 func arm() string {

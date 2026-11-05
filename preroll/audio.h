@@ -18,3 +18,4 @@ unsigned int ensureAggregate(const char *uid, const char *name, const char *subU
 void skipToNow(void);
 double skippedMs(void);
 double floorDb(void);
+double spedMs(void);

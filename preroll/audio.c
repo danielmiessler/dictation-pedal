@@ -3,6 +3,7 @@
 // The audio callbacks run on CoreAudio's real-time threads, so they live here in C:
 // no allocation, no locks, only atomics.
 #include "audio.h"
+#include "stretch.h"
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreAudio/CoreAudio.h>
 #include <libproc.h>
@@ -25,6 +26,14 @@ static AudioBufferList *inList;
 static UInt32 inMax = 8192;
 static Float64 rate;
 
+// Catch-up playback (stretch.c). Only the output callback touches it once the units
+// run; the Go side asks for a jump through jumpTo.
+static Stretch st;
+static float *hopBuf;
+static int hopIdx;
+#define NO_JUMP UINT64_MAX
+static _Atomic uint64_t jumpTo = NO_JUMP;
+
 static AudioObjectPropertyAddress addr(AudioObjectPropertySelector s, AudioObjectPropertyScope sc) {
   AudioObjectPropertyAddress a = {s, sc, kAudioObjectPropertyElementMain};
   return a;
@@ -36,7 +45,7 @@ static AudioObjectPropertyAddress addr(AudioObjectPropertySelector s, AudioObjec
 static _Atomic float noiseFloor = -60.0f;
 #define DIGITAL_SILENCE_DB -100.0f
 #define PAUSE_BLOCKS 25  // 250 ms of 10 ms blocks: shorter silences are part of speech
-static _Atomic uint64_t skipped;
+static _Atomic uint64_t skipped, sped;
 
 static float blockDb(uint64_t from, uint64_t len) {
   float sum = 0;
@@ -73,8 +82,9 @@ static OSStatus onOutput(void *ref, AudioUnitRenderActionFlags *flags, const Aud
                          UInt32 bus, UInt32 frames, AudioBufferList *io) {
   float *out = io->mBuffers[0].mData;
   UInt32 ch = io->mBuffers[0].mNumberChannels;
-  uint64_t r = atomic_load(&readPos), w = atomic_load(&writePos);
-  if (w - r > ringLen) r = w - ringLen;  // fell a whole ring behind: skip ahead
+  uint64_t w = atomic_load(&writePos), jump = atomic_exchange(&jumpTo, NO_JUMP);
+  if (jump != NO_JUMP) { stretch_reset(&st, jump); hopIdx = st.hs; }
+  if (w - st.nextPos > ringLen) { stretch_reset(&st, w - ringLen); hopIdx = st.hs; }  // fell a whole ring behind
   int flow = atomic_load(&flowing);
   // The app hears the dictation behind real time. Skipping silent stretches while
   // behind lets it catch up during pauses, so the stop after release waits less.
@@ -84,19 +94,26 @@ static OSStatus onOutput(void *ref, AudioUnitRenderActionFlags *flags, const Aud
   // two-block gaps cost about 0.4 s of in-speech audio per dictation (2026-10-29).
   // Never the last 50 ms of backlog.
   uint64_t block = (uint64_t)(rate / 100), keep = (uint64_t)(rate / 20);
-  for (int n = 0; flow && block && n < 8 && w - r > keep + PAUSE_BLOCKS * block; n++) {
+  for (int n = 0; flow && block && n < 8 && w - st.nextPos > keep + PAUSE_BLOCKS * block; n++) {
     int pause = 1;
-    for (int k = PAUSE_BLOCKS - 1; k >= 0 && pause; k--) pause = silentBlock(r + k * block, block);
+    for (int k = PAUSE_BLOCKS - 1; k >= 0 && pause; k--) pause = silentBlock(st.nextPos + k * block, block);
     if (!pause) break;
-    r += block;
+    st.nextPos += block;
     atomic_fetch_add(&skipped, block);
   }
+  // Speech while still behind plays at CATCHUP_SPEED with its pitch kept, so the
+  // backlog shrinks while the principal talks; near real time it plays unchanged.
   for (UInt32 i = 0; i < frames; i++) {
     float s = 0;
-    if (flow && r < w) s = ring[r++ % ringLen];
+    if (flow && hopIdx >= st.hs) {
+      float speed = stretch_speed(&st, w - st.nextPos);
+      if (stretch_hop(&st, ring, ringLen, w, speed, hopBuf)) hopIdx = 0;
+    }
+    if (flow && hopIdx < st.hs) s = hopBuf[hopIdx++];
     for (UInt32 c = 0; c < ch; c++) out[i * ch + c] = s;
   }
-  atomic_store(&readPos, r);
+  atomic_store(&readPos, st.played);
+  atomic_store(&sped, st.saved);
   return noErr;
 }
 
@@ -206,6 +223,10 @@ int prepare(unsigned int mic, unsigned int loopback) {
 
   uint64_t want = (uint64_t)(rate * 120);  // two minutes of backlog room
   if (ringLen != want) { free(ring); ring = calloc(want, sizeof(float)); ringLen = want; }
+  if (stretch_init(&st, rate)) return -12;
+  free(hopBuf);
+  if (!(hopBuf = calloc(st.hs, sizeof(float)))) return -13;
+  hopIdx = st.hs;
   inDev = mic;
   outDev = loopback;
   return 0;
@@ -217,6 +238,10 @@ int startUnits(int flow) {
   atomic_store(&readPos, 0);
   atomic_store(&firstAudioAt, 0);
   atomic_store(&skipped, 0);
+  atomic_store(&sped, 0);
+  atomic_store(&jumpTo, NO_JUMP);
+  stretch_reset(&st, 0);
+  hopIdx = st.hs;
   atomic_store(&flowing, flow);
   if (AudioOutputUnitStart(inUnit)) return -1;
   if (AudioOutputUnitStart(outUnit)) { AudioOutputUnitStop(inUnit); return -2; }
@@ -231,7 +256,11 @@ void stopUnits(void) {
 
 void setFlowing(int on) { atomic_store(&flowing, on); }
 // Drops everything captured so far: a new press starts its dictation here.
-void skipToNow(void) { atomic_store(&readPos, atomic_load(&writePos)); }
+void skipToNow(void) {
+  uint64_t w = atomic_load(&writePos);
+  atomic_store(&readPos, w);
+  atomic_store(&jumpTo, w);
+}
 unsigned long long written(void) { return atomic_load(&writePos); }
 unsigned long long played(void) { return atomic_load(&readPos); }
 double sampleRate(void) { return rate; }
@@ -336,4 +365,5 @@ unsigned int ensureAggregate(const char *uid, const char *name, const char *subU
 }
 
 double skippedMs(void) { return rate ? atomic_load(&skipped) * 1000.0 / rate : 0; }
+double spedMs(void) { return rate ? atomic_load(&sped) * 1000.0 / rate : 0; }
 double floorDb(void) { return atomic_load(&noiseFloor); }

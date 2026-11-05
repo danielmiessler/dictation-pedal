@@ -65,7 +65,7 @@ async function waitForPaste(e: Engine, startedAt: number, endedAt: number): Prom
             if (row?.status) return false; // dismissed, cancelled, failed
           }
         } catch (e) { lastError = e; }
-        await Bun.sleep(100);
+        await Bun.sleep(25);
       }
     } finally { db.close(); }
   } catch (e) { lastError = e; }

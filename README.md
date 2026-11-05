@@ -48,7 +48,7 @@ Restart Stream Deck, then drag **Dictate (tap or hold)** from the LifeOS categor
 
 ## Your first word gets through (preroll bridge)
 
-Both apps take 0.5 to 1.5 seconds after the start to open the microphone, and anything said before that is lost. `preroll/` builds **DictationPreroll.app**, a small background helper that opens the mic the moment you press (about 30 ms), buffers it, and plays it to the app through [BlackHole](https://github.com/ExistentialAudio/BlackHole) once the app starts listening. Before the stop, it waits until the app has heard everything through your release, skipping silence to catch up.
+Both apps take 0.5 to 1.5 seconds after the start to open the microphone, and anything said before that is lost. `preroll/` builds **DictationPreroll.app**, a small background helper that opens the mic the moment you press (about 30 ms), buffers it, and plays it to the app through [BlackHole](https://github.com/ExistentialAudio/BlackHole) once the app starts listening. Before the stop, it waits until the app has heard everything through your release. To shrink that wait it catches up while you talk: it skips real pauses, and while the app is more than 300 ms behind it plays your speech at 1.3x with the pitch kept.
 
 1. `brew install --cask blackhole-2ch`, then `sudo killall coreaudiod` (or restart) so macOS loads it.
 2. `bun install.ts` builds and starts the helper and creates an input called **Dictation Preroll** (an aggregate of BlackHole; both apps hide BlackHole itself as a virtual device). Building it needs Go.

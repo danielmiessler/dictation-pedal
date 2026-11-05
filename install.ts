@@ -41,7 +41,7 @@ const identities = await $`security find-identity -v -p codesigning`.nothrow().t
 const identity = process.env.DICTATION_SIGN_IDENTITY
   ?? identities.match(/"(Apple Development: [^"]+)"/)?.[1]
   ?? "-";
-const sources = ["./preroll/main.go", "./preroll/audio.c", "./preroll/audio.h", "./install.ts"];
+const sources = ["./preroll/main.go", "./preroll/audio.c", "./preroll/audio.h", "./preroll/stretch.c", "./preroll/stretch.h", "./install.ts"];
 const builtAt = (await Bun.file(exe).exists()) ? Bun.file(exe).lastModified : 0;
 const signedBy = (await $`codesign -dvv ${app}`.nothrow().quiet()).stderr.toString().match(/Authority=(.+)/)?.[1] ?? "-";
 const current = builtAt > 0 && sources.every((s) => Bun.file(s).lastModified < builtAt) && signedBy === identity;
