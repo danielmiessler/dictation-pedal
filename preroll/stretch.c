@@ -19,6 +19,7 @@ int stretch_init(Stretch *s, double rate) {
   s->tol = hs / 2;
   s->onAt = (int)(rate * CATCHUP_ON_MS / 1000);
   s->offAt = (int)(rate * CATCHUP_OFF_MS / 1000);
+  s->fullAt = (int)(rate * CATCHUP_FULL_MS / 1000);
   stretch_reset(s, 0);
   return 0;
 }
@@ -33,7 +34,12 @@ void stretch_reset(Stretch *s, uint64_t pos) {
 float stretch_speed(Stretch *s, uint64_t backlog) {
   if (s->fast && backlog < (uint64_t)s->offAt) s->fast = 0;
   else if (!s->fast && backlog > (uint64_t)s->onAt) s->fast = 1;
-  return s->fast ? CATCHUP_SPEED : 1.0f;
+  if (!s->fast) return 1.0f;
+  // Far behind plays faster: CATCHUP_SPEED up to the on threshold, CATCHUP_MAX from fullAt.
+  if (backlog <= (uint64_t)s->onAt) return CATCHUP_SPEED;
+  if (backlog >= (uint64_t)s->fullAt) return CATCHUP_MAX;
+  float f = (float)(backlog - s->onAt) / (float)(s->fullAt - s->onAt);
+  return CATCHUP_SPEED + f * (CATCHUP_MAX - CATCHUP_SPEED);
 }
 
 static inline float at(const float *ring, uint64_t len, uint64_t i) { return ring[i % len]; }

@@ -45,12 +45,15 @@ int main(void) {
   for (int i = s.hs; i < n; i++) maxErr = fmax(maxErr, fabs(out[i] - ring[i]));
   CHECK(maxErr < 1e-5, "speed 1 reproduces the input (max error %.2g over %d samples)", maxErr, n);
 
-  // 2. At catch-up speed it uses input 1.3x faster than it plays.
+  float speeds[2] = {CATCHUP_SPEED, CATCHUP_MAX};
+  for (int si = 0; si < 2; si++) {
+  float sp = speeds[si];
+  // 2. At each catch-up speed it uses input that much faster than it plays.
   stretch_reset(&s, 0);
   n = 0;
-  while (stretch_hop(&s, ring, len, len, CATCHUP_SPEED, hop)) for (int j = 0; j < s.hs; j++) out[n++] = hop[j];
+  while (stretch_hop(&s, ring, len, len, sp, hop)) for (int j = 0; j < s.hs; j++) out[n++] = hop[j];
   double ratio = (double)s.nextPos / n;
-  CHECK(fabs(ratio - CATCHUP_SPEED) < 0.02, "plays %.3fx real time (want %.2f)", ratio, CATCHUP_SPEED);
+  CHECK(fabs(ratio - sp) < 0.02, "%.1fx: plays %.3fx real time (want %.2f)", sp, ratio, sp);
   CHECK(s.played <= s.nextPos + s.tol + s.hs && s.played > s.nextPos - s.n, "played position %llu tracks the input (%llu)", s.played, s.nextPos);
 
   // 3. The pitch is kept: the fundamental matches the input along the output.
@@ -59,21 +62,27 @@ int main(void) {
     int o = k * RATE / 5;
     worst = fmax(worst, fabs(pitchAt(out + o) / 120.0 - 1));
   }
-  CHECK(worst < 0.03, "pitch kept: worst drift %.1f%% across 9 points", worst * 100);
+  CHECK(worst < 0.03, "%.1fx: pitch kept: worst drift %.1f%% across 9 points", sp, worst * 100);
   double level = rms(out + s.hs, n - s.hs) / rms(ring, RATE * 2);
-  CHECK(fabs(level - 1) < 0.1, "loudness kept: %.2f of the input", level);
+  CHECK(fabs(level - 1) < 0.1, "%.1fx: loudness kept: %.2f of the input", sp, level);
 
   // 4. No clicks: no step between samples much larger than the input's own.
   double maxStepIn = 0, maxStepOut = 0;
   for (int i = 1; i < RATE * 2; i++) maxStepIn = fmax(maxStepIn, fabs(ring[i] - ring[i - 1]));
   for (int i = s.hs + 1; i < n; i++) maxStepOut = fmax(maxStepOut, fabs(out[i] - out[i - 1]));
-  CHECK(maxStepOut < maxStepIn * 1.6, "no clicks: largest step %.3f vs input %.3f", maxStepOut, maxStepIn);
+  CHECK(maxStepOut < maxStepIn * 1.6, "%.1fx: no clicks: largest step %.3f vs input %.3f", sp, maxStepOut, maxStepIn);
 
-  // 5. Hysteresis: on above 300 ms of backlog, off below 150 ms.
+  }
+
+  // 5. Hysteresis and ramp: on above 200 ms, off below 50 ms, 1.3x near the bottom, 1.6x from 1 s.
   stretch_reset(&s, 0);
-  int a = stretch_speed(&s, RATE * 0.2) == 1.0f, b = stretch_speed(&s, RATE * 0.31) > 1.0f;
-  int c = stretch_speed(&s, RATE * 0.2) > 1.0f, d = stretch_speed(&s, RATE * 0.14) == 1.0f;
-  CHECK(a && b && c && d, "speeds up above 300 ms, holds at 200 ms, slows below 150 ms");
+  int a = stretch_speed(&s, RATE * 0.15) == 1.0f, b = stretch_speed(&s, RATE * 0.21) > 1.0f;
+  int c = stretch_speed(&s, RATE * 0.1) == CATCHUP_SPEED, d = stretch_speed(&s, RATE * 0.04) == 1.0f;
+  CHECK(a && b && c && d, "speeds up above 200 ms, holds 1.3x at 100 ms, slows below 50 ms");
+  stretch_reset(&s, 0);
+  stretch_speed(&s, RATE * 0.3);
+  float mid = stretch_speed(&s, RATE * 0.6), full = stretch_speed(&s, RATE * 2.0);
+  CHECK(fabsf(mid - 1.45f) < 0.01f && full == CATCHUP_MAX, "ramps: %.2fx at 600 ms, %.2fx at 2 s", mid, full);
 
   // 6. It never reads past the write position.
   stretch_reset(&s, 0);

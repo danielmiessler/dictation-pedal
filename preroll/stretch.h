@@ -5,13 +5,15 @@
 #pragma once
 #include <stdint.h>
 
-#define CATCHUP_SPEED 1.3f   // playback rate while behind
-#define CATCHUP_ON_MS 300    // start catching up above this backlog
-#define CATCHUP_OFF_MS 150   // and stop below this one
+#define CATCHUP_SPEED 1.3f   // playback rate while a little behind
+#define CATCHUP_MAX 1.6f     // and at CATCHUP_FULL_MS behind or more, ramping linearly between
+#define CATCHUP_FULL_MS 1000
+#define CATCHUP_ON_MS 200    // start catching up above this backlog
+#define CATCHUP_OFF_MS 50    // and stop below this one
 
 typedef struct {
   int hs, n, tol;           // hop (10 ms), window (2 hops), search reach (5 ms), in samples
-  int onAt, offAt;          // backlog thresholds in samples
+  int onAt, offAt, fullAt;  // backlog thresholds in samples
   float *win, *tail;        // periodic Hann window (n); previous window's second half (hs)
   uint64_t nextPos;         // where the next window nominally starts in the ring
   uint64_t prevSeg;         // where the previous window started
