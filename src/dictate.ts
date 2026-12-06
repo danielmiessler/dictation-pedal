@@ -24,8 +24,10 @@ const PASTE_TIMEOUT_MS = 20_000;
 const TYPELESS_DB = `${process.env.HOME}/Library/Application Support/Typeless/typeless.db`;
 const WISPR_DB = `${process.env.HOME}/Library/Application Support/Wispr Flow/flow.sqlite`;
 // Wispr writes a History row per dictation; its timestamp format is "2026-10-01 21:27:13.245 +00:00".
-// "formatted" or "raw_transcript" means text was produced and pasted; dismissed, empty,
-// error and no_audio mean nothing to send. Null or "processing" is still running.
+// "formatted" or "raw_transcript" with text means it pasted; dismissed, empty, error and no_audio
+// mean nothing to send. Null or "processing" is still running. Wispr also marks a dictation that
+// heard nothing "raw_transcript" with no text at all (28 of 2,578 in the month to 2026-12-06), so
+// the status alone is not proof of a paste: Enter there lands on whatever is focused.
 const wisprTime = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace("Z", " +00:00");
 const WISPR_PASTED = new Set(["formatted", "raw_transcript"]);
 const WISPR_RUNNING = new Set(["processing"]);
@@ -40,6 +42,12 @@ export const log = (msg: string) => {
 // schema change) means no Enter.
 // Only a row that started during this hold counts: a later dictation completing
 // must not trigger this hold's Enter.
+/** What one Wispr History row says about a held dictation. */
+export function wisprVerdict(row: { status: string | null; text?: string | null } | null): "pasted" | "running" | "nothing" {
+  if (!row?.status || WISPR_RUNNING.has(row.status)) return "running";
+  return WISPR_PASTED.has(row.status) && (row.text ?? "").trim() !== "" ? "pasted" : "nothing";
+}
+
 async function waitForPaste(e: Engine, startedAt: number, endedAt: number): Promise<boolean> {
   const wispr = e.name === "wispr";
   // Wispr may stamp the row when recording ends, a moment after the stop tap.
@@ -50,16 +58,16 @@ async function waitForPaste(e: Engine, startedAt: number, endedAt: number): Prom
   try {
     const db = new Database(wispr ? WISPR_DB : TYPELESS_DB, { readonly: true });
     const q = wispr
-      ? db.query("select status from History where timestamp >= ? and timestamp <= ? order by timestamp desc limit 1")
+      ? db.query("select status, coalesce(nullif(trim(pastedText), ''), nullif(trim(formattedText), ''), nullif(trim(asrText), ''), '') as text from History where timestamp >= ? and timestamp <= ? order by timestamp desc limit 1")
       : db.query("select status from history_v2 where created_at >= ? and created_at <= ? order by created_at desc limit 1");
     try {
       while (Date.now() < deadline) {
         // Typeless locks the database while it writes the result; retry until the deadline.
         try {
-          const row = q.get(since, until) as { status: string | null } | null;
+          const row = q.get(since, until) as { status: string | null; text?: string | null } | null;
           if (wispr) {
-            if (row?.status && WISPR_PASTED.has(row.status)) return true;
-            if (row?.status && !WISPR_RUNNING.has(row.status)) return false;
+            const v = wisprVerdict(row);
+            if (v !== "running") return v === "pasted";
           } else {
             if (row?.status === "completed") return true;
             if (row?.status) return false; // dismissed, cancelled, failed
