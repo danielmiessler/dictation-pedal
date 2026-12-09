@@ -1,5 +1,6 @@
 // Stream Deck plugin: one pedal, two dictation modes (see dictate.ts).
 import { log, press, release } from "./dictate.ts";
+import { reconnectGuard } from "./reconnect.ts";
 
 // Stream Deck launches the plugin with: -port P -pluginUUID U -registerEvent E -info JSON
 const arg = (name: string) => process.argv[process.argv.indexOf(name) + 1];
@@ -7,6 +8,10 @@ const port = arg("-port"), uuid = arg("-pluginUUID"), registerEvent = arg("-regi
 
 const pressedAt = new Map<string, number>();
 const dropped = new Set<string>();
+// After a pedal drops and comes back, presses can stop arriving until the plugin is relaunched.
+// reconnect.ts decides when to relaunch, so display wakes with nobody at the desk never add up to
+// Stream Deck switching the plugin off.
+const guard = reconnectGuard({ log, exit: () => setTimeout(() => process.exit(0), 500) });
 const ws = new WebSocket(`ws://127.0.0.1:${port}`);
 ws.onopen = () => {
   ws.send(JSON.stringify({ event: registerEvent, uuid }));
@@ -24,11 +29,8 @@ ws.onmessage = async (m) => {
     dropped.add(msg.device);
     log(`pedal device ${msg.device} disconnected`);
   } else if (msg.event === "deviceDidConnect" && dropped.has(msg.device)) {
-    // After a USB drop and reconnect, Stream Deck does not reattach the action to a
-    // running plugin, so presses stop arriving. Exiting makes Stream Deck relaunch
-    // the plugin, and the fresh one gets the action again.
-    log(`pedal device ${msg.device} reconnected: restarting plugin`);
-    setTimeout(() => process.exit(0), 500);
+    log(`pedal device ${msg.device} reconnected`);
+    guard.reconnected();
   } else if (msg.event === "keyUp") {
     const held = Date.now() - (pressedAt.get(msg.context) ?? Date.now());
     pressedAt.delete(msg.context);
