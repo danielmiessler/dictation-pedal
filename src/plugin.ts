@@ -27,6 +27,11 @@ ws.onopen = () => {
 };
 ws.onmessage = async (m) => {
   const msg = JSON.parse(String(m.data));
+  // One line per pedal event, naming the key, so a press that does nothing can be traced to its key.
+  if (msg.event === "keyDown" || msg.event === "keyUp") {
+    const c = msg.payload?.coordinates;
+    log(`${msg.event} ${String(msg.action).split(".").pop()} key ${c ? c.column + "," + c.row : "?"} device ${String(msg.device).slice(0, 8)}`);
+  }
   if ((msg.event === "keyDown" || msg.event === "keyUp") && msg.action === SELECT_KAI) {
     if (msg.event === "keyDown") selectKai();
   } else if (msg.event === "keyDown") {
