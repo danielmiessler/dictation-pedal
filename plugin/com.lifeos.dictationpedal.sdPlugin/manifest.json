@@ -2,7 +2,7 @@
   "UUID": "com.lifeos.dictationpedal",
   "Name": "Dictation Pedal",
   "Author": "LifeOS",
-  "Description": "Tap to toggle dictation, or hold to dictate and release to stop.",
+  "Description": "Tap to toggle dictation, or hold to dictate and release to stop. Select Kai puts the cursor in Companion's field.",
   "Version": "1.0.0.0",
   "SDKVersion": 2,
   "CodePath": "bin/plugin",
@@ -10,14 +10,45 @@
   "Icon": "icons/plugin",
   "Category": "LifeOS",
   "CategoryIcon": "icons/plugin",
-  "OS": [{ "Platform": "mac", "MinimumVersion": "12" }],
-  "Software": { "MinimumVersion": "6.4" },
-  "Actions": [{
-    "UUID": "com.lifeos.dictationpedal.dictate",
-    "Name": "Dictate (tap or hold)",
-    "Icon": "icons/action",
-    "Tooltip": "Tap to toggle dictation; hold to dictate until release.",
-    "Controllers": ["Keypad"],
-    "States": [{ "Image": "icons/key", "Title": "Dictate" }]
-  }]
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.4"
+  },
+  "Actions": [
+    {
+      "UUID": "com.lifeos.dictationpedal.dictate",
+      "Name": "Dictate (tap or hold)",
+      "Icon": "icons/action",
+      "Tooltip": "Tap to toggle dictation; hold to dictate until release.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/key",
+          "Title": "Dictate"
+        }
+      ]
+    },
+    {
+      "UUID": "com.lifeos.dictationpedal.selectkai",
+      "Name": "Select Kai",
+      "Icon": "icons/action",
+      "Tooltip": "Select Kai in Companion, or let go; your dictation then goes to Kai.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/key",
+          "Title": "Kai"
+        }
+      ]
+    }
+  ]
 }

@@ -1,5 +1,13 @@
-// Stream Deck plugin: one pedal, two dictation modes (see dictate.ts).
+// Stream Deck plugin: one pedal, two dictation modes (see dictate.ts), plus a pedal that selects Kai.
 import { log, press, release } from "./dictate.ts";
+
+// The Select Kai action posts Companion's select signal straight to it: no key is sent, so no
+// keyboard layer can drop it, and dictation is never touched. Companion toggles Kai's field on it.
+const SELECT_KAI = "com.lifeos.dictationpedal.selectkai";
+const selectKai = () => {
+  const p = Bun.spawnSync(["/usr/bin/notifyutil", "-p", "com.danielmiessler.companion.select"]);
+  log(`select Kai: ${p.exitCode === 0 ? "signalled" : "notifyutil exit " + p.exitCode}`);
+};
 import { reconnectGuard } from "./reconnect.ts";
 
 // Stream Deck launches the plugin with: -port P -pluginUUID U -registerEvent E -info JSON
@@ -19,7 +27,9 @@ ws.onopen = () => {
 };
 ws.onmessage = async (m) => {
   const msg = JSON.parse(String(m.data));
-  if (msg.event === "keyDown") {
+  if ((msg.event === "keyDown" || msg.event === "keyUp") && msg.action === SELECT_KAI) {
+    if (msg.event === "keyDown") selectKai();
+  } else if (msg.event === "keyDown") {
     pressedAt.set(msg.context, Date.now());
     await press("pedal");
   } else if (msg.event === "willAppear" || msg.event === "willDisappear") {
